@@ -1,1 +1,7 @@
-{"name":"zarvique-property-leads-api","private":true,"scripts":{"test":"node --test api/*.test.js"},"dependencies":{"@supabase/supabase-js":"^2.57.0"}}
+{
+  "name": "zarvique-property-leads-api",
+  "private": true,
+  "scripts": {
+    "test": "node --test *.test.js"
+  }
+}
