@@ -42,3 +42,8 @@ test("honeypot accepts bot submissions without database access", async () => {
   assert.equal(res.statusCode, 202);
   assert.equal(JSON.parse(res.body).ok, true);
 });
+test("rejects malformed email addresses", async () => {
+  const res = response();
+  await handler(request("POST", { property_id: "123e4567-e89b-42d3-a456-426614174000", full_name: "Test User", phone: "+923001234567", email: "not-an-email" }), res);
+  assert.equal(res.statusCode, 400);
+});
