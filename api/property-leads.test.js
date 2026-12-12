@@ -1,17 +1,17 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+process.env.APP_ORIGIN = "https://preview.example";
 const handler = require("./property-leads");
 
 function response() {
   return {
     headers: {}, statusCode: 200, body: "",
     setHeader(k, v) { this.headers[k] = v; },
-    end(v) { this.body = v; },
-    status(n) { this.statusCode = n; return this; }
+    end(v) { this.body = v; }
   };
 }
 function request(method, body = {}) {
-  return { method, body, headers: {}, socket: { remoteAddress: "127.0.0.1" } };
+  return { method, body, headers: { origin: "https://preview.example" }, socket: { remoteAddress: "127.0.0.1" } };
 }
 
 test("rejects non-POST requests", async () => {
@@ -19,14 +19,21 @@ test("rejects non-POST requests", async () => {
   await handler(request("GET"), res);
   assert.equal(res.statusCode, 405);
 });
-test("rejects invalid property ids", async () => {
+test("rejects requests from an unapproved origin", async () => {
   const res = response();
-  await handler(request("POST", { property_id: "not-a-uuid", sender_name: "A", sender_email: "a@b.com", message: "Hello" }), res);
+  const req = request("POST", {});
+  req.headers.origin = "https://attacker.example";
+  await handler(req, res);
+  assert.equal(res.statusCode, 403);
+});
+test("rejects invalid property ids before contacting external services", async () => {
+  const res = response();
+  await handler(request("POST", { property_id: "not-a-uuid", full_name: "Test User", phone: "+923001234567" }), res);
   assert.equal(res.statusCode, 400);
 });
-test("requires at least one contact method", async () => {
+test("requires a valid name and phone", async () => {
   const res = response();
-  await handler(request("POST", { property_id: "123e4567-e89b-42d3-a456-426614174000", sender_name: "A", message: "Hello" }), res);
+  await handler(request("POST", { property_id: "123e4567-e89b-42d3-a456-426614174000", full_name: "A", phone: "1" }), res);
   assert.equal(res.statusCode, 400);
 });
 test("honeypot accepts bot submissions without database access", async () => {
