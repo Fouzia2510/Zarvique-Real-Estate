@@ -1,0 +1,7 @@
+{
+  "name": "zarvique-property-leads-api",
+  "private": true,
+  "scripts": {
+    "test": "node --test *.test.js"
+  }
+}
