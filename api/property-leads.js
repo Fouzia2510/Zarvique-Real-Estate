@@ -1,6 +1,8 @@
 // Secure server-side guest property enquiry endpoint.
 // Secrets are read only on the server. Public writes to property_leads are intentionally blocked.
+const crypto = require("node:crypto");
 const WINDOW_LIMIT = 5;
+const WINDOW_SECONDS = 60;
 
 function reply(res, status, body) {
   res.statusCode = status;
@@ -12,21 +14,26 @@ function reply(res, status, body) {
 function str(v, max) { return typeof v === "string" ? v.trim().slice(0, max) : ""; }
 function isUuid(v) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v); }
 
-async function consumeLimit(ip) {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token) throw new Error("Rate limiter not configured");
-  const key = "zarvique:property-lead:" + ip;
-  const response = await fetch(url + "/pipeline", {
+async function consumeLimit(ip, supabaseUrl, serviceKey) {
+  // Store only an HMAC of the client IP; never persist the raw address.
+  const keyHash = crypto.createHmac("sha256", serviceKey).update(ip).digest("hex");
+  const response = await fetch(supabaseUrl + "/rest/v1/rpc/consume_property_lead_rate_limit", {
     method: "POST",
-    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    body: JSON.stringify([["INCR", key], ["EXPIRE", key, 60, "NX"]])
+    headers: {
+      apikey: serviceKey,
+      Authorization: "Bearer " + serviceKey,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      p_key_hash: keyHash,
+      p_limit: WINDOW_LIMIT,
+      p_window_seconds: WINDOW_SECONDS
+    })
   });
   if (!response.ok) throw new Error("Rate limiter unavailable");
-  const data = await response.json();
-  const count = Number(data?.[0]?.result);
-  if (!Number.isFinite(count)) throw new Error("Invalid rate-limit response");
-  return count <= WINDOW_LIMIT;
+  const allowed = await response.json();
+  if (typeof allowed !== "boolean") throw new Error("Invalid rate-limit response");
+  return allowed;
 }
 
 module.exports = async function handler(req, res) {
@@ -53,16 +60,19 @@ module.exports = async function handler(req, res) {
     return reply(res, 400, { error: "Please provide your name, phone and a valid email address" });
   }
 
-  const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "unknown").split(",")[0].trim();
-  try {
-    if (!(await consumeLimit(ip))) return reply(res, 429, { error: "Too many enquiries. Please try again later." });
-  } catch {
-    return reply(res, 503, { error: "Enquiry service temporarily unavailable" });
-  }
-
   const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !serviceKey) return reply(res, 503, { error: "Enquiry service is not configured" });
+
+  const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "unknown").split(",")[0].trim();
+  try {
+    if (!(await consumeLimit(ip, supabaseUrl, serviceKey))) {
+      return reply(res, 429, { error: "Too many enquiries. Please try again later." });
+    }
+  } catch {
+    // Fail closed: enquiries are not accepted when rate limiting cannot be enforced.
+    return reply(res, 503, { error: "Enquiry service temporarily unavailable" });
+  }
 
   const headers = {
     apikey: serviceKey,
