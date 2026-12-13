@@ -56,7 +56,7 @@ module.exports = async function handler(req, res) {
   const phone = str(body.phone, 30);
   const message = str(body.message, 2000);
   if (!isUuid(propertyId)) return reply(res, 400, { error: "A valid property is required" });
-  if (fullName.length < 2 || phone.length < 5 || (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) {
+  if (fullName.length < 2 || phone.length < 5 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
     return reply(res, 400, { error: "Please provide your name, phone and a valid email address" });
   }
 
