@@ -1,0 +1,33 @@
+﻿name: Sync Zarvique to GitLab
+
+on:
+  push:
+    branches:
+      - marketplace-phase-1
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure GitLab SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.ZARVIQUE_GITLAB_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H gitlab.com >> ~/.ssh/known_hosts
+
+      - name: Push to GitLab
+        run: |
+          git remote add gitlab git@gitlab.com:fouziashaheen2510/zarvique-real-estate.git
+          git push gitlab HEAD:refs/heads/marketplace-phase-1
