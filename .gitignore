@@ -1,0 +1,37 @@
+﻿# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+.next/
+.vercel/
+
+# Local logs and temporary files
+*.log
+*.tmp
+*.temp
+
+# Database backups and dumps
+*.dump
+*.bak
+*.backup
+*.sql.gz
+*.zip
+backups/
+backup/
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
